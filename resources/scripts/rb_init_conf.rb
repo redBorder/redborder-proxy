@@ -67,7 +67,11 @@ unless network.nil? # network will not be defined in cloud deployments
   Config_utils.restart_network
 end
 
-# TODO: check network connectivity. Try to resolve repo.redborder.com
+# Check network connectivity. Try to resolve packages.redborder.com
+unless Config_utils.has_internet?
+  puts '[!] Error: Trying to resolv packages.redborder.com failed. Please check your network settings or contact your system administrator.'
+  exit 1
+end
 
 ##############################
 # Accept chef-client license #
