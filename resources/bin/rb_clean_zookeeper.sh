@@ -76,7 +76,7 @@ if [ "x$VAR" == "xy" -o "x$VAR" == "xY" ]; then
 
   if [ $consumersdata -eq 0 ]; then
     e_title "Deleting all zookeeper data"
-    rm -rf /tmp/zookeeper/version-2/*
+    rm -rf /var/lib/zookeeper/version-2/* /tmp/zookeeper/version-2/*
 
     if [ $kafkaclean -eq 1 ]; then
       e_title "Deleting all kafka data"
