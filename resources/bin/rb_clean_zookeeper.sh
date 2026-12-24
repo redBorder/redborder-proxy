@@ -80,7 +80,7 @@ if [ "x$VAR" == "xy" -o "x$VAR" == "xY" ]; then
 
     if [ $kafkaclean -eq 1 ]; then
       e_title "Deleting all kafka data"
-      rm -rf /tmp/kafka/*
+      rm -rf /var/lib/kafka/* /tmp/kafka/*
     fi
 
     if [ $startservices -eq 1 ]; then
