@@ -4,7 +4,13 @@ force=0
 consumersdata=0
 startservices=1
 kafkaclean=0
-ds_services_stop="chef-client redborder-netflow2kafka redborder-sflow2kafka n2klocd redborder-monitor"
+# Stopped while the data is cleaned, in this order: chef-client first (it starts services), then
+# the services that use kafka, then kafka and zookeeper (their data cannot be deleted while they run)
+ds_services_stop="chef-client redborder-netflow2kafka redborder-sflow2kafka n2klocd redborder-monitor redborder-syslog2kafka redborder-nmsp k2http redborder-vortex redborder-ale redborder-scanner"
+zk_services_stop="kafka zookeeper"
+zk_services_start="zookeeper kafka"
+# The services that were running: the only ones started again
+active_services=""
 
 function usage() {
   echo "rb_clean_zookeeper.sh [-h][-f][-c][-l][-k]"
@@ -29,25 +35,38 @@ function clean_consumers() {
   done
 }
 
+# Stops the services that are running, in order, and keeps them in active_services
+function stop_services() {
+  local service_name
+  for service_name in "$@"; do
+    if systemctl is-active --quiet "$service_name"; then
+      active_services="$active_services $service_name"
+      systemctl stop "$service_name"
+    fi
+  done
+}
+
+function wait_active() {
+  local service_name=$1
+  local i
+  for i in $(seq 1 30); do
+    systemctl is-active --quiet "$service_name" && return 0
+    sleep 1
+  done
+  echo "Warning: $service_name is not running"
+  return 1
+}
+
+# Starts again the services that were running and are stopped (zookeeper and kafka first)
 function start_services() {
-  local ds_services_start="zookeeper kafka k2http redborder-netflow2kafka redborder-sflow2kafka n2klocd redborder-monitor chef-client redborder-vortex redborder-ale redborder-scanner"
-
-  # Cache available services
-  local systemctl_services=$(systemctl list-unit-files --no-pager --no-legend | awk '{print $1}')
-  local rbcli_services=$(rbcli service list | awk '{print $1}')
-
-  for service_name in $ds_services_start; do
-    if echo "$systemctl_services" | grep -qw "^$service_name"; then
-      # Try to start the service
-      if systemctl start "$service_name"; then
-        echo "Service '$service_name' started successfully."
-      else
-        echo "Failed to start '$service_name'. Please check the service logs."
-      fi
-    elif echo "$rbcli_services" | grep -qw "^$service_name"; then
-      echo "Info: Service '$service_name' exists in rbcli but is not enabled in systemctl. Please enable it first."
+  local service_name
+  for service_name in $zk_services_start $active_services; do
+    [[ " $active_services " == *" $service_name "* ]] || continue
+    systemctl is-active --quiet "$service_name" && continue
+    if systemctl start "$service_name"; then
+      echo "Service '$service_name' started successfully."
     else
-      echo "Error: Service '$service_name' not found in systemctl or rbcli."
+      echo "Failed to start '$service_name'. Please check the service logs."
     fi
   done
 }
@@ -72,9 +91,11 @@ else
 fi
 
 if [ "x$VAR" == "xy" -o "x$VAR" == "xY" ]; then
-  systemctl stop $ds_services_stop
+  stop_services $ds_services_stop
 
   if [ $consumersdata -eq 0 ]; then
+    stop_services $zk_services_stop
+
     e_title "Deleting all zookeeper data"
     rm -rf /var/lib/zookeeper/version-2/* /tmp/zookeeper/version-2/*
 
@@ -85,13 +106,16 @@ if [ "x$VAR" == "xy" -o "x$VAR" == "xY" ]; then
 
     if [ $startservices -eq 1 ]; then
       systemctl start zookeeper
+      wait_active zookeeper
       sleep 5
       systemctl start kafka
+      wait_active kafka
       sleep 5
-      rb_create_topics.sh | grep -v 'Due to limitations in metric names'
+      /usr/lib/redborder/bin/rb_create_topics | grep -v 'Due to limitations in metric names'
     fi
   else
     systemctl start zookeeper
+    wait_active zookeeper
     e_title "Deleting specific zookeeper data"
     clean_consumers
   fi
