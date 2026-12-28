@@ -22,6 +22,7 @@ init_conf = YAML.load_file(INITCONF)
 
 cloud_address = init_conf['cloud_address']
 cdomain = init_conf['cdomain']
+manager_fingerprint = init_conf['manager_fingerprint']
 
 network = init_conf['network']
 
@@ -93,8 +94,14 @@ system('yum install systemd -y')
 # configure cloud address #
 ###########################
 if Config_utils.check_cloud_address(cloud_address)
+  begin
+    RbManagerTls.check!(cloud_address, manager_fingerprint)
+  rescue RbManagerTls::Error => e
+    puts "Error: the sensor has not been registered. #{e.message}"
+    exit 1
+  end
   PROXYOPTS="-i -d -f"
-  system("/usr/lib/redborder/bin/rb_register_url.sh -u #{cloud_address} -c #{cdomain} #{PROXYOPTS}")
+  system("/usr/lib/redborder/bin/rb_register_url.sh -u #{cloud_address} -c #{cdomain} #{PROXYOPTS} #{manager_fingerprint.to_s.empty? ? "-w" : "-F #{RbManagerTls.normalize(manager_fingerprint)}"}")
 else
   p err_msg = "Invalid cloud address. Please review #{INITCONF} file"
   exit 1
