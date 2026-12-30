@@ -389,6 +389,9 @@ EOF
                 if Config_utils.check_cloud_address(host["Cloud address:"]) and Config_utils.check_domain(host["Domain name:"])
                     # need to confirm lenght
                     if (host["Cloud address:"].length < 254 and host["Domain name:"].length < 254)
+                        # Nothing is sent to the manager before the user trusts it
+                        trusted, @conf[:fingerprint] = RbManagerTls.ask(host["Cloud address:"])
+                        next unless trusted
                         break
                     end
                 end

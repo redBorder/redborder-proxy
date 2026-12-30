@@ -45,10 +45,17 @@ end
 
 def get_bulkstats_columns_targz(outfile)
   new_tar = false
-  http = Net::HTTP.new(Resolv.getaddress("data.#{get_domain}"), 443)
+  host = "data.#{get_domain}"
+  http = Net::HTTP.new(host, 443)
 
   http.use_ssl = true
-  http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+  # Chef creates the file when the certificate of the manager is valid
+  if File.exist?("/etc/redborder/manager-tls/#{host}")
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.ca_file = '/etc/pki/tls/certs/ca-bundle.crt'
+  else
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+  end
   path = '/api/v1/monitor/get_bulkstats_columns'
   headers = {
     'Content-Type' => 'application/json'
@@ -79,7 +86,8 @@ end
 
 ALL_NET_HTTP_ERRORS = [
   Timeout::Error, Errno::EINVAL, Errno::ECONNRESET, EOFError,
-  Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Net::ProtocolError
+  Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Net::ProtocolError,
+  OpenSSL::SSL::SSLError, SocketError
 ]
 
 

@@ -8,6 +8,8 @@ require 'system/getifaddrs'
 require 'netaddr'
 require 'base64'
 
+require File.join(ENV['RBLIB'] || '/usr/lib/redborder/lib', 'rb_manager_tls')
+
 module Config_utils
 
 
